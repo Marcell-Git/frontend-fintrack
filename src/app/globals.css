@@ -3,6 +3,9 @@
 /* Mode gelap dipicu class .dark di <html> (diatur ThemeToggle) */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Layar pendek, misalnya browser HP dengan bilah alamat */
+@custom-variant short (@media (max-height: 720px));
+
 /* inline: variabel font dipasang next/font di <body>, jadi harus dibaca di sana, bukan di :root */
 @theme inline {
   --font-sans: var(--font-figtree);

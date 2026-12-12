@@ -9,6 +9,7 @@ import { BarsIcon, EyeIcon, PlusIcon } from "@/components/ui/icons";
 import { capitalize, compactRupiah, greetingName, percent, rupiah } from "@/lib/format";
 import { DAYS, DAYS_SHORT, MONTHS, MONTHS_SHORT, addDays, daysInMonth, greetingByHour, splitDate, weekday } from "@/lib/date";
 import { sum } from "@/lib/stats";
+import { dropJustSaved, getJustSaved } from "@/lib/justSaved";
 import { setStored, useStored } from "@/lib/storage";
 
 const HINT_KEY = "fintrack-swipe-hint-done";
@@ -19,7 +20,8 @@ const byNewest = (a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id;
 
 export default function DashboardClient({ user, initialTransactions, categories, previousTotal, today, hour }) {
   const router = useRouter();
-  const [transactions, setTransactions] = useState(initialTransactions);
+  const [added, setAdded] = useState(getJustSaved); // sudah tersimpan, tapi mungkin belum ada di data server
+  const [removedIds, setRemovedIds] = useState([]);
   const [pickedDay, setPickedDay] = useState(null);
   const [hidden, setHidden] = useState(false);
   const [openId, setOpenId] = useState(null);
@@ -28,6 +30,11 @@ export default function DashboardClient({ user, initialTransactions, categories,
   const hintDone = useStored(HINT_KEY) === "1";
 
   const { year, month, day: todayDay } = splitDate(today);
+  const transactions = useMemo(() => {
+    const known = new Set(initialTransactions.map((t) => t.id));
+    const fresh = added.filter((t) => !known.has(t.id) && t.tanggal.startsWith(today.slice(0, 7)));
+    return [...initialTransactions, ...fresh].filter((t) => !removedIds.includes(t.id));
+  }, [initialTransactions, added, removedIds, today]);
   const total = sum(transactions);
 
   const categoryMap = useMemo(() => Object.fromEntries(categories.map((c) => [c.name, c])), [categories]);
@@ -48,6 +55,13 @@ export default function DashboardClient({ user, initialTransactions, categories,
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  // Baru kembali dari Catat: segarkan data di belakang layar (juga untuk Statistik dan Kategori)
+  useEffect(() => {
+    if (getJustSaved().length) router.refresh();
+  }, [router]);
+
+  useEffect(() => dropJustSaved(initialTransactions.map((t) => t.id)), [initialTransactions]);
+
   const showToast = (next) => {
     clearTimeout(toastTimer.current);
     setToast(next);
@@ -55,10 +69,8 @@ export default function DashboardClient({ user, initialTransactions, categories,
   };
 
   const handleDelete = async (item) => {
-    const restore = () => setTransactions((list) => (list.some((t) => t.id === item.id) ? list : [...list, item]));
-
     setOpenId(null);
-    setTransactions((list) => list.filter((t) => t.id !== item.id));
+    setRemovedIds((ids) => [...ids, item.id]);
     setStored(HINT_KEY, "1");
 
     const request = fetch(`/api/pengeluaran/${item.id}`, { method: "DELETE" })
@@ -85,16 +97,17 @@ export default function DashboardClient({ user, initialTransactions, categories,
         return;
       }
       const saved = await res.json();
-      setTransactions((list) => [...list, saved]);
+      setAdded((list) => [...list, saved]);
       router.refresh();
     };
 
     showToast({ text: `${titleOf(item)} dihapus`, undo: categoryMap[item.kategori] ? undo : undefined });
 
     if (await request) {
+      dropJustSaved([item.id]);
       router.refresh();
     } else {
-      restore();
+      setRemovedIds((ids) => ids.filter((id) => id !== item.id));
       showToast({ text: `${titleOf(item)} gagal dihapus. Coba lagi.` });
     }
   };
