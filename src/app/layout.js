@@ -1,11 +1,13 @@
-import { Figtree } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { themeInitScript, THEME_COLORS } from "@/lib/theme";
 import AuthSync from "@/components/AuthSync";
 
-const figtree = Figtree({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+// Font disimpan di proyek: versi next/font/google mengunduh dari Google tiap build dan bisa menggagalkan deploy
+const figtree = localFont({
+  src: "../fonts/figtree-latin.woff2",
+  weight: "400 700",
+  display: "swap",
   variable: "--font-figtree",
 });
 
