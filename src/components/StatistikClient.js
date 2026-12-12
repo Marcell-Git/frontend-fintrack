@@ -1,340 +1,347 @@
 "use client";
 
-import { useState, useMemo, useRef } from "react";
-import { pack, hierarchy } from "d3-hierarchy";
+import { useMemo, useState } from "react";
 import AppShell from "@/components/ui/AppShell";
-import { formatRupiah, capitalize } from "@/lib/format";
+import { BarsIcon, ChevronDownIcon, TrendDownIcon } from "@/components/ui/icons";
+import { capitalize, categoryEmoji, compactRupiah, percent, rupiah } from "@/lib/format";
+import { MONTHS, MONTHS_SHORT, shiftMonth, splitDate } from "@/lib/date";
+import { niceMax, totalOf } from "@/lib/stats";
 
-const CHART_W = 500;
-const CHART_H = 550;
-const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-const BAR_AREA_H = 140;
+const RADIUS = 80;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const GAP = 3;
+const BAR_H = 84;
+const TREND_MONTHS = 6;
+const MAX_MONTH_OPTIONS = 24;
+const NAMED_SLICES = 5; // kategori selebihnya digabung jadi "Lain-lain"
+const OTHERS = "__lain-lain";
 
-export default function StatistikClient({ transactions, categories, year }) {
-  const [filterCat, setFilterCat] = useState(null);
-  const [hovered, setHovered] = useState(null);
-  const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
-  const [chartWidth, setChartWidth] = useState(300);
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const now = new Date();
-    return now.getFullYear() === year ? now.getMonth() : 11;
+const monthIndex = (key) => Number(key.slice(5)) - 1;
+const monthLabel = (key) => `${MONTHS[monthIndex(key)]} ${key.slice(0, 4)}`;
+
+function mergeTotals(list) {
+  const merged = {};
+  for (const byCategory of list) {
+    for (const [name, value] of Object.entries(byCategory)) merged[name] = (merged[name] || 0) + value;
+  }
+  return merged;
+}
+
+const ranked = (byCategory) =>
+  Object.entries(byCategory)
+    .filter(([, value]) => value > 0)
+    .sort((a, b) => b[1] - a[1]);
+
+export default function StatistikClient({ totals, previousToDate, categories, today }) {
+  const currentMonth = today.slice(0, 7);
+  const { year, month: currentMonthNumber, day } = splitDate(today);
+
+  const [isYear, setIsYear] = useState(false);
+  const [month, setMonth] = useState(currentMonth);
+  const [yearMonth, setYearMonth] = useState(currentMonth);
+  const [slice, setSlice] = useState(null);
+
+  const emojiOf = useMemo(() => {
+    const map = Object.fromEntries(categories.map((c) => [c.name, c.emoji]));
+    return (name) => categoryEmoji(map[name]);
+  }, [categories]);
+
+  const yearKeys = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  const yearTotals = mergeTotals(yearKeys.map((key) => totals[key] || {}));
+
+  // Warna melekat pada kategori (urutan setahun), jadi tidak berubah saat pindah bulan
+  const named = ranked(mergeTotals(Object.values(totals))).slice(0, NAMED_SLICES).map(([name]) => name);
+
+  const firstMonth = Object.keys(totals).sort()[0] || currentMonth;
+  const monthOptions = [];
+  for (let key = currentMonth; monthOptions.length < MAX_MONTH_OPTIONS; key = shiftMonth(key, -1)) {
+    monthOptions.push(key);
+    if (key <= firstMonth) break;
+  }
+
+  const shown = isYear ? yearTotals : totals[month] || {};
+  const total = totalOf(shown);
+  const list = ranked(shown);
+
+  const slices = named.map((name, i) => ({
+    id: name,
+    label: capitalize(name),
+    value: shown[name] || 0,
+    color: `var(--color-chart-${i + 1})`,
+  }));
+  slices.push({
+    id: OTHERS,
+    label: "Lain-lain",
+    value: total - slices.reduce((sum, s) => sum + s.value, 0),
+    color: "var(--color-chart-6)",
   });
-  const chartRef = useRef(null);
+  const visibleSlices = slices.filter((s) => s.value > 0);
+  const selected = visibleSlices.find((s) => s.id === slice);
 
-  const monthlyTotals = useMemo(() => {
-    const totals = Array(12).fill(0);
-    transactions.forEach((t) => {
-      const month = Number(t.tanggal.slice(5, 7)) - 1;
-      if (month >= 0 && month < 12) totals[month] += Number(t.jumlah);
-    });
-    return totals;
-  }, [transactions]);
-
-  const maxMonthly = Math.max(...monthlyTotals, 1);
-
-  const { totalYear, topCategory, bubbles, ranking } = useMemo(() => {
-    const catTotals = {};
-    transactions.forEach((t) => {
-      const cat = t.kategori;
-      catTotals[cat] = (catTotals[cat] || 0) + Number(t.jumlah);
-    });
-
-    const total = transactions.reduce((s, t) => s + Number(t.jumlah), 0);
-
-    let topId = null;
-    let topAmt = 0;
-    Object.entries(catTotals).forEach(([cat, amt]) => {
-      if (amt > topAmt) { topAmt = amt; topId = cat; }
-    });
-    const topCat = categories.find((c) => c.name === topId);
-
-    const children = categories
-      .map((cat) => ({
-        id: cat.name,
-        label: capitalize(cat.name),
-        value: catTotals[cat.name] || 0,
-        color: cat.color,
-        emoji: cat.emoji,
-      }))
-      .filter((d) => d.value > 0);
-
-    const sortedRanking = [...children].sort((a, b) => b.value - a.value);
-
-    if (children.length === 0) {
-      return { totalYear: total, topCategory: topCat, bubbles: [], ranking: [] };
-    }
-
-    const root = hierarchy({ id: "root", children })
-      .sum((d) => d.value)
-      .sort((a, b) => b.value - a.value);
-
-    const packLayout = pack().size([CHART_W, CHART_H]).padding(10);
-    packLayout(root);
-
-    const leaves = root.leaves().map((d) => ({
-      x: d.x,
-      y: d.y,
-      r: d.r,
-      id: d.data.id,
-      label: d.data.label,
-      emoji: d.data.emoji,
-      value: d.data.value,
-      color: d.data.color,
-    }));
-
-    return { totalYear: total, topCategory: topCat, bubbles: leaves, ranking: sortedRanking };
-  }, [transactions, categories]);
-
-  const handleBubbleHover = (e, b) => {
-    if (chartRef.current) {
-      const rect = chartRef.current.getBoundingClientRect();
-      setChartWidth(rect.width || 300);
-      setTooltipPos({
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      });
-    }
-    setHovered(b);
+  const switchView = (toYear) => {
+    setIsYear(toYear);
+    setSlice(null);
+  };
+  const pickMonth = (key) => {
+    setMonth(key);
+    setSlice(null);
   };
 
-  const visibleBubbles = filterCat
-    ? bubbles.filter((b) => b.id === filterCat)
-    : bubbles;
-
-  const chipClass = (active) =>
-    `flex h-8 flex-none items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors ${
-      active ? "bg-primary text-white" : "bg-primary-4 text-primary-2"
-    }`;
+  // Enam bulan terakhir, atau enam bulan yang berakhir di bulan terpilih kalau lebih lama
+  const recent = Array.from({ length: TREND_MONTHS }, (_, i) => shiftMonth(currentMonth, i - TREND_MONTHS + 1));
+  const monthWindow = recent.includes(month)
+    ? recent
+    : Array.from({ length: TREND_MONTHS }, (_, i) => shiftMonth(month, i - TREND_MONTHS + 1));
 
   return (
-    <AppShell title={`Statistik ${year}`}>
-      {/* Kartu grafik bulanan — "Chart" di Figma Transaction report */}
-      <section className="rounded-sheet bg-card p-4 shadow-soft">
-        <p className="text-xs leading-4 font-semibold text-ink">
-          Pengeluaran {new Date(year, selectedMonth).toLocaleDateString("id-ID", { month: "long" })}
-        </p>
-        <p className="mt-1 flex items-baseline gap-1.5">
-          <span className="text-[32px] leading-7 font-medium text-primary">
-            {formatRupiah(monthlyTotals[selectedMonth])}
-          </span>
-          <span className="text-xs leading-4 font-semibold text-subtle">IDR</span>
-        </p>
+    <AppShell
+      title="Statistik"
+      action={
+        isYear ? (
+          <span className="pr-1 font-semibold">{year}</span>
+        ) : (
+          <div className="relative flex-none">
+            <select
+              aria-label="Pilih bulan"
+              value={month}
+              onChange={(e) => pickMonth(e.target.value)}
+              className="h-11 appearance-none rounded-full bg-card pr-[38px] pl-4 text-base font-semibold text-ink"
+            >
+              {monthOptions.map((key) => (
+                <option key={key} value={key}>
+                  {MONTHS_SHORT[monthIndex(key)]} {key.slice(0, 4)}
+                </option>
+              ))}
+            </select>
+            <ChevronDownIcon className="pointer-events-none absolute top-[13px] right-3" />
+          </div>
+        )
+      }
+    >
+      <div role="group" aria-label="Rentang" className="mt-2.5 grid grid-cols-2 rounded-full bg-soft text-sm font-semibold">
+        {[["Bulanan", false], ["Tahunan", true]].map(([label, value]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => switchView(value)}
+            aria-pressed={isYear === value}
+            className={`h-11 rounded-full ${isYear === value ? "bg-primary text-on-primary" : ""}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-        <div className="relative mt-6" style={{ height: BAR_AREA_H }}>
-          {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="absolute inset-x-0 border-t border-dashed border-line"
-              style={{ top: `${(i / 3) * 100}%` }}
-            />
-          ))}
-          <div className="relative flex h-full items-end justify-between">
-            {monthlyTotals.map((amount, i) => {
-              const isSelected = i === selectedMonth;
-              const height = amount > 0 ? Math.max((amount / maxMonthly) * BAR_AREA_H, 8) : 4;
+      <section aria-label="Pengeluaran per kategori" className="mt-3 rounded-[22px] bg-card px-2.5 pt-4 pb-2">
+        {total === 0 ? (
+          <p className="px-2 pt-1 pb-4 text-sm leading-5 text-muted">
+            Belum ada pengeluaran di {isYear ? year : monthLabel(month)}.
+          </p>
+        ) : (
+          <>
+            <Donut slices={visibleSlices} total={total} selected={selected} onSelect={setSlice} />
+            <div className="mt-2.5 grid grid-cols-2 gap-x-1.5">
+              {visibleSlices.map((s) => {
+                const isSelected = s.id === selected?.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSlice(isSelected ? null : s.id)}
+                    aria-pressed={isSelected}
+                    className={`flex h-10 min-w-0 items-center gap-2 rounded-[10px] px-2 text-left text-[13px] ${isSelected ? "bg-soft" : ""}`}
+                  >
+                    <span aria-hidden="true" className="h-[11px] w-[11px] flex-none rounded-full" style={{ backgroundColor: s.color }} />
+                    <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                    <span className="font-bold">{Math.round((s.value / total) * 100)}%</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </section>
+
+      {isYear ? (
+        <YearNote totals={totals} yearKeys={yearKeys} currentMonthNumber={currentMonthNumber} />
+      ) : (
+        <MonthNote
+          total={total}
+          isCurrent={month === currentMonth}
+          previous={month === currentMonth ? previousToDate : totalOf(totals[shiftMonth(month, -1)])}
+          previousKey={shiftMonth(month, -1)}
+          day={day}
+        />
+      )}
+
+      <Trend
+        keys={isYear ? yearKeys : monthWindow}
+        totals={totals}
+        selected={isYear ? yearMonth : month}
+        onSelect={isYear ? setYearMonth : pickMonth}
+        isYear={isYear}
+        currentMonth={currentMonth}
+      />
+
+      {list.length > 0 && (
+        <section>
+          <h2 className="mt-[22px] mb-2 text-[17px] leading-[22px] font-bold">Semua kategori</h2>
+          <ul className="rounded-[20px] bg-card px-3.5 py-1">
+            {list.map(([name, value], i) => (
+              <li key={name} className={`flex h-[54px] items-center gap-3 ${i ? "border-t border-line" : ""}`}>
+                <span aria-hidden="true" className="w-[26px] text-center text-[19px]">{emojiOf(name)}</span>
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{capitalize(name)}</span>
+                <span className="text-[15px] font-bold">{rupiah(value)}</span>
+                <span className="w-9 text-right text-[13px] text-muted">{Math.round((value / total) * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </AppShell>
+  );
+}
+
+function Donut({ slices, total, selected, onSelect }) {
+  const lengths = slices.map((s) => (s.value / total) * CIRCUMFERENCE);
+  const gap = slices.length > 1 ? GAP : 0;
+
+  return (
+    <div className="relative mx-auto h-44 w-44">
+      <svg viewBox="0 0 180 180" role="img" aria-label="Pembagian pengeluaran per kategori" className="block h-full w-full -rotate-90">
+        {slices.map((s, i) => {
+          const start = lengths.slice(0, i).reduce((a, b) => a + b, 0);
+          return (
+            <circle
+              key={s.id}
+              cx="90"
+              cy="90"
+              r={RADIUS}
+              fill="none"
+              strokeWidth="18"
+              strokeDasharray={`${Math.max(lengths[i] - gap, 1)} ${CIRCUMFERENCE}`}
+              strokeDashoffset={-(start + gap / 2)}
+              onClick={() => onSelect(selected?.id === s.id ? null : s.id)}
+              className="cursor-pointer transition-opacity duration-200"
+              style={{ stroke: s.color, opacity: selected && selected.id !== s.id ? 0.25 : 1 }}
+            >
+              <title>{`${s.label}: ${rupiah(s.value)}`}</title>
+            </circle>
+          );
+        })}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center" aria-live="polite">
+        <span className="text-lg leading-6 font-bold tracking-tight">{rupiah(selected ? selected.value : total)}</span>
+        <span className="max-w-30 truncate text-xs leading-4 text-muted">{selected ? selected.label : "Total keluar"}</span>
+      </div>
+    </div>
+  );
+}
+
+function Note({ icon, title, detail }) {
+  return (
+    <div className="mt-2.5 flex items-center gap-3.5 rounded-[18px] bg-soft px-4 py-3">
+      <span className="flex-none text-primary">{icon}</span>
+      <div>
+        <p className="text-sm leading-[19px] font-bold">{title}</p>
+        <p className="text-[13px] leading-[18px] text-muted">{detail}</p>
+      </div>
+    </div>
+  );
+}
+
+function MonthNote({ total, previous, previousKey, isCurrent, day }) {
+  const previousName = MONTHS[monthIndex(previousKey)];
+  if (previous <= 0) {
+    return <Note icon={<BarsIcon size={26} />} title="Belum ada pembanding" detail={`Belum ada catatan di ${isCurrent ? "awal " : ""}${previousName}.`} />;
+  }
+  const diff = total - previous;
+  const period = isCurrent ? `${day > 1 ? `1–${day}` : "1"} ${previousName}` : previousName;
+  if (diff === 0) return <Note icon={<BarsIcon size={26} />} title="Sama persis" detail={`Pengeluaranmu sama dengan ${period}.`} />;
+
+  return (
+    <Note
+      icon={<TrendDownIcon className={diff > 0 ? "-scale-y-100" : ""} />}
+      title={`${percent((Math.abs(diff) / previous) * 100)} lebih ${diff < 0 ? "hemat" : "boros"}`}
+      detail={`${rupiah(Math.abs(diff))} di ${diff < 0 ? "bawah" : "atas"} ${period}`}
+    />
+  );
+}
+
+// Rata-rata hanya dari bulan yang sudah selesai, dihitung sejak bulan pertama ada catatan
+function YearNote({ totals, yearKeys, currentMonthNumber }) {
+  const finished = yearKeys.slice(0, currentMonthNumber - 1);
+  const start = finished.findIndex((key) => totalOf(totals[key]) > 0);
+  if (start === -1) {
+    return <Note icon={<BarsIcon size={26} />} title="Rata-rata belum ada" detail="Muncul setelah satu bulan penuh tercatat." />;
+  }
+  const months = finished.slice(start);
+  const average = Math.round(months.reduce((sum, key) => sum + totalOf(totals[key]), 0) / months.length);
+  return (
+    <Note
+      icon={<BarsIcon size={26} />}
+      title={`Rata-rata ${rupiah(average)} per bulan`}
+      detail={`Dari ${months.length} bulan yang sudah selesai`}
+    />
+  );
+}
+
+function Trend({ keys, totals, selected, onSelect, isYear, currentMonth }) {
+  const values = keys.map((key) => totalOf(totals[key]));
+  const max = niceMax(Math.max(...values));
+  const selectedValue = totalOf(totals[selected]);
+
+  return (
+    <section>
+      <div className="mt-3.5 flex items-baseline justify-between gap-3">
+        <h2 className="text-[17px] leading-[22px] font-bold">Tren pengeluaran</h2>
+        {isYear && (
+          <span className="text-[13px] font-semibold">
+            {MONTHS[monthIndex(selected)]} {rupiah(selectedValue)}
+          </span>
+        )}
+      </div>
+      <div className="mt-1 flex gap-2">
+        <div className="relative h-32 flex-1">
+          <div aria-hidden="true" className="absolute inset-x-0 top-[26px] border-y border-t-line border-b-axis" style={{ height: BAR_H }}>
+            <div className="mt-[41px] border-t border-line" />
+          </div>
+          <div className="relative flex h-full">
+            {keys.map((key, i) => {
+              const isSelected = key === selected;
+              const label = `${monthLabel(key)}, ${rupiah(values[i])}`;
               return (
                 <button
-                  key={i}
+                  key={key}
                   type="button"
-                  onClick={() => setSelectedMonth(i)}
-                  className="flex h-full w-full items-end justify-center"
-                  aria-label={`${MONTH_LABELS[i]}: Rp${formatRupiah(amount)}`}
+                  onClick={() => onSelect(key)}
+                  disabled={key > currentMonth}
                   aria-pressed={isSelected}
+                  aria-label={label}
+                  title={label}
+                  className={`flex h-32 min-w-0 flex-1 flex-col items-center justify-end text-[11px] ${isSelected ? "font-bold" : "font-medium text-muted"}`}
                 >
+                  {isSelected && !isYear && (
+                    <span className="mb-1 rounded-lg bg-primary px-[7px] py-0.5 leading-4 font-semibold whitespace-nowrap text-on-primary">
+                      Rp{compactRupiah(values[i])}
+                    </span>
+                  )}
                   <span
-                    className={`block w-2 rounded-full transition-all duration-300 ${
-                      amount === 0 ? "bg-line" : isSelected ? "bg-primary" : "bg-primary-3"
-                    }`}
-                    style={{ height }}
+                    className={`block rounded-t ${isYear ? "w-3.5" : "w-6"} ${isSelected ? "bg-primary" : "bg-bar"}`}
+                    style={{ height: values[i] ? Math.max(Math.round((values[i] / max) * BAR_H), 2) : 0 }}
                   />
+                  <span className="h-[18px] leading-[18px]">{MONTHS_SHORT[monthIndex(key)]}</span>
                 </button>
               );
             })}
           </div>
         </div>
-        <div className="mt-3 flex justify-between">
-          {MONTH_LABELS.map((label, i) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => setSelectedMonth(i)}
-              className={`w-full text-center text-[11px] leading-4 font-semibold ${
-                i === selectedMonth ? "text-primary" : "text-placeholder"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div aria-hidden="true" className="relative w-8 flex-none text-right text-[11px] leading-3.5 text-muted">
+          <span className="absolute top-[19px] right-0">{compactRupiah(max)}</span>
+          <span className="absolute top-[61px] right-0">{compactRupiah(max / 2)}</span>
+          <span className="absolute top-[103px] right-0">0</span>
         </div>
-      </section>
-
-      {/* Ringkasan tahunan */}
-      <section className="mt-6 grid grid-cols-2 gap-4">
-        <div className="rounded-field bg-card p-4 shadow-card">
-          <p className="text-xs leading-4 font-semibold text-subtle">Total tahun ini</p>
-          <p className="mt-2 truncate text-base leading-6 font-semibold text-ink">Rp{formatRupiah(totalYear)}</p>
-        </div>
-        <div className="rounded-field bg-card p-4 shadow-card">
-          <p className="text-xs leading-4 font-semibold text-subtle">Rata-rata / bulan</p>
-          <p className="mt-2 truncate text-base leading-6 font-semibold text-ink">
-            Rp{formatRupiah(Math.round(totalYear / 12))}
-          </p>
-        </div>
-        <div className="col-span-2 flex items-center gap-4 rounded-field bg-card p-4 shadow-card">
-          <span
-            className="flex h-10 w-10 flex-none items-center justify-center rounded-[10px] text-lg leading-none"
-            style={{ backgroundColor: topCategory ? `${topCategory.color}26` : undefined }}
-          >
-            {topCategory?.emoji || "—"}
-          </span>
-          <div className="min-w-0">
-            <p className="text-xs leading-4 font-semibold text-subtle">Kategori terbanyak</p>
-            <p className="truncate text-base leading-6 font-semibold text-primary">
-              {topCategory ? capitalize(topCategory.name) : "-"}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Distribusi per kategori */}
-      <section className="mt-8">
-        <h2 className="mb-4 text-base leading-6 font-semibold text-ink">Distribusi per kategori</h2>
-
-        {bubbles.length === 0 ? (
-          <div className="rounded-sheet bg-primary-4 py-14 text-center">
-            <p className="text-sm font-medium text-subtle">Belum ada transaksi tahun ini</p>
-          </div>
-        ) : (
-          <>
-            <div className="no-scrollbar -mx-6 mb-4 flex gap-2 overflow-x-auto px-6">
-              <button onClick={() => setFilterCat(null)} className={chipClass(filterCat === null)}>
-                Semua
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat.id}
-                  onClick={() => setFilterCat(filterCat === cat.name ? null : cat.name)}
-                  className={chipClass(filterCat === cat.name)}
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: cat.color }} />
-                  <span className="capitalize">{cat.name}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="rounded-sheet bg-card p-3 shadow-soft">
-              <div className="relative w-full" ref={chartRef}>
-                <svg
-                  viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-                  preserveAspectRatio="xMidYMid meet"
-                  className="h-auto max-h-[60vh] w-full"
-                >
-                  {visibleBubbles.map((b) => (
-                    <g key={b.id}>
-                      <circle
-                        cx={b.x}
-                        cy={b.y}
-                        r={Math.max(b.r - 1, 0)}
-                        fill={b.color}
-                        fillOpacity={hovered?.id === b.id ? 0.85 : 0.6}
-                        stroke={b.color}
-                        strokeWidth={hovered?.id === b.id ? 2 : 1}
-                        strokeOpacity={0.8}
-                        className="cursor-pointer transition-all duration-200"
-                        onMouseEnter={(e) => handleBubbleHover(e, b)}
-                        onMouseMove={(e) => handleBubbleHover(e, b)}
-                        onMouseLeave={() => setHovered(null)}
-                        onClick={() => setFilterCat(filterCat === b.id ? null : b.id)}
-                      />
-                      {b.r > 22 && (
-                        <>
-                          {b.emoji && (
-                            <text
-                              x={b.x}
-                              y={b.y - (b.r > 40 ? 8 : 4)}
-                              textAnchor="middle"
-                              fontSize={b.r > 50 ? 16 : b.r > 30 ? 13 : 11}
-                              className="pointer-events-none select-none"
-                            >
-                              {b.emoji}
-                            </text>
-                          )}
-                          <text
-                            x={b.x}
-                            y={b.y + (b.r > 40 ? 4 : 8)}
-                            textAnchor="middle"
-                            fill="white"
-                            fontSize={b.r > 50 ? 13 : b.r > 30 ? 11 : 9}
-                            fontWeight={600}
-                            className="pointer-events-none select-none"
-                          >
-                            {b.label}
-                          </text>
-                        </>
-                      )}
-                      {b.r > 35 && (
-                        <text
-                          x={b.x}
-                          y={b.y + (b.r > 40 ? 14 : 12)}
-                          textAnchor="middle"
-                          fill="rgba(255,255,255,0.85)"
-                          fontSize={b.r > 50 ? 11 : 9}
-                          fontWeight={500}
-                          className="pointer-events-none select-none"
-                        >
-                          Rp{formatRupiah(b.value)}
-                        </text>
-                      )}
-                    </g>
-                  ))}
-                </svg>
-
-                {hovered && (
-                  <div
-                    className="pointer-events-none absolute z-20 rounded-field bg-card px-3 py-2.5 shadow-soft ring-1 ring-line"
-                    style={{
-                      left: Math.min(tooltipPos.x + 16, chartWidth - 150),
-                      top: Math.max(tooltipPos.y - 70, 0) + 10,
-                    }}
-                  >
-                    <p className="text-xs font-semibold text-subtle">{hovered.label}</p>
-                    <p className="mt-0.5 text-sm font-semibold text-primary">Rp{formatRupiah(hovered.value)}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Peringkat kategori — lebih mudah dibaca di ponsel */}
-            <ul className="mt-4">
-              {ranking.map((cat) => {
-                const percentage = totalYear > 0 ? (cat.value / totalYear) * 100 : 0;
-                return (
-                  <li key={cat.id} className="flex items-center gap-4 border-b border-line py-3">
-                    <span
-                      className="flex h-10 w-10 flex-none items-center justify-center rounded-[10px] text-lg leading-none"
-                      style={{ backgroundColor: `${cat.color}26` }}
-                    >
-                      {cat.emoji}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <p className="truncate text-base leading-6 font-medium text-ink">{cat.label}</p>
-                        <p className="flex-none text-sm font-semibold text-ink">Rp{formatRupiah(cat.value)}</p>
-                      </div>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-primary-4">
-                          <div className="h-full rounded-full" style={{ width: `${percentage}%`, backgroundColor: cat.color }} />
-                        </div>
-                        <span className="w-10 text-right text-xs font-semibold text-subtle">{Math.round(percentage)}%</span>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </section>
-    </AppShell>
+      </div>
+    </section>
   );
 }

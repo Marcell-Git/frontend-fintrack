@@ -1,12 +1,12 @@
-import { Poppins } from "next/font/google";
+import { Figtree } from "next/font/google";
 import "./globals.css";
 import { themeInitScript, THEME_COLORS } from "@/lib/theme";
 import AuthSync from "@/components/AuthSync";
 
-const poppins = Poppins({
+const figtree = Figtree({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-poppins",
+  variable: "--font-figtree",
 });
 
 export const metadata = {
@@ -15,7 +15,7 @@ export const metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "FinTrack",
   },
   icons: {
@@ -36,14 +36,10 @@ export default function RootLayout({ children }) {
     <html lang="id" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
+        {/* Next hanya menulis versi tanpa awalan "apple-"; iOS lama masih butuh yang ini */}
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="FinTrack" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       </head>
-      <body className={`${poppins.variable} font-sans antialiased bg-primary-4 text-ink`}>
+      <body className={`${figtree.variable} bg-page font-sans text-ink tabular-nums antialiased`}>
         <AuthSync />
         {children}
       </body>

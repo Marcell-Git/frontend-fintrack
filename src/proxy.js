@@ -6,7 +6,7 @@ import {
   isTokenFresh,
 } from "@/lib/session";
 
-const PUBLIC_PAGES = ["/login", "/register"];
+const PUBLIC_PAGES = ["/login", "/auth/callback"];
 const PUBLIC_API = ["/api/auth/login", "/api/auth/register", "/api/auth/logout"];
 const RESTORE_PAGE = "/auth/restore";
 // Request latar belakang yang tidak dihitung sebagai aktivitas user

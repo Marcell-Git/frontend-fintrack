@@ -2,293 +2,249 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { IoAdd, IoCreateOutline, IoTrashOutline, IoPricetagsOutline, IoCheckmark } from "react-icons/io5";
+import Alert from "@/components/ui/Alert";
 import AppShell from "@/components/ui/AppShell";
 import BottomSheet from "@/components/ui/BottomSheet";
 import Button from "@/components/ui/Button";
-import Alert from "@/components/ui/Alert";
-import Field, { Label, FieldError, inputClass } from "@/components/ui/Field";
-import { capitalize } from "@/lib/format";
+import CategoryBadge from "@/components/ui/CategoryBadge";
+import { inputClass, labelClass } from "@/components/ui/Field";
+import { ChevronRightIcon, PlusIcon } from "@/components/ui/icons";
+import { HUE_TRACK, hexToHue, hueToHex } from "@/lib/color";
+import { lastEmoji } from "@/lib/emoji";
+import { capitalize, rupiah } from "@/lib/format";
 
-const DEFAULT_COLOR = "#8E8E93";
+const COLORS = [
+  ["#FF3B30", "Merah"],
+  ["#FF9500", "Oranye"],
+  ["#A2845E", "Cokelat"],
+  ["#34C759", "Hijau"],
+  ["#007AFF", "Biru"],
+  ["#5856D6", "Nila"],
+  ["#AF52DE", "Ungu"],
+  ["#8E8E93", "Abu-abu"],
+];
+const EMPTY_FORM = { name: "", emoji: "", color: "#34C759" };
+const MAX_EMOJI_LENGTH = 10; // batas kolom emoji di database
 
-// Palet semantic dari Figma sebagai pilihan cepat
-const COLOR_PRESETS = ["#3629B7", "#5655B9", "#FF4267", "#0890FE", "#FFAF2A", "#52D5BA", "#FB6B18", "#8E8E93"];
+const EMOJI_HELP = "Ketuk kolom emoji, lalu pilih dari keyboard emoji HP-mu.";
+const SELECTED_RING = "shadow-[0_0_0_3px_var(--color-sheet),0_0_0_5px_var(--color-primary)]";
 
-const ManageCategoriesClient = ({ initialCategories }) => {
+async function request(url, method, body) {
+  const res = await fetch(url, {
+    method,
+    ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  }).catch(() => null);
+  if (!res) throw new Error("Tidak bisa terhubung. Cek koneksimu, lalu coba lagi.");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Kategori belum tersimpan. Coba lagi.");
+  return data;
+}
+
+export default function ManageCategoriesClient({ initialCategories, usage }) {
   const router = useRouter();
-  const [categories, setCategories] = useState(initialCategories || []);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [categories, setCategories] = useState(initialCategories);
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [formData, setFormData] = useState({ name: "", emoji: "", color: DEFAULT_COLOR });
-  const [errors, setErrors] = useState({});
-  const [isSaving, setIsSaving] = useState(false);
-  const [success, setSuccess] = useState("");
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [emojiError, setEmojiError] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const openCreate = () => {
-    setEditing(null);
-    setFormData({ name: "", emoji: "", color: DEFAULT_COLOR });
-    setErrors({});
-    setSuccess("");
-    setIsModalOpen(true);
+  const update = (changes) => setForm((f) => ({ ...f, ...changes }));
+
+  const openForm = (category) => {
+    setEditing(category);
+    setForm(category ? { name: capitalize(category.name), emoji: category.emoji, color: category.color.toUpperCase() } : EMPTY_FORM);
+    setEmojiError("");
+    setConfirming(false);
+    setError("");
+    setOpen(true);
   };
 
-  const openEdit = (cat) => {
-    setEditing(cat);
-    setFormData({ name: cat.name, emoji: cat.emoji, color: cat.color });
-    setErrors({});
-    setSuccess("");
-    setIsModalOpen(true);
-  };
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
-    if (success) setSuccess("");
-  };
-
-  const validate = () => {
-    const newErrors = {};
-    if (!formData.name.trim()) {
-      newErrors.name = "Nama kategori wajib diisi ya!";
-    } else if (formData.name.trim().length > 100) {
-      newErrors.name = "Nama terlalu panjang nih.";
+  const handleEmoji = (text) => {
+    const emoji = lastEmoji(text);
+    if (text && !emoji) setEmojiError("Kolom ini hanya bisa diisi emoji.");
+    else if (emoji.length > MAX_EMOJI_LENGTH) setEmojiError("Emoji ini terlalu panjang untuk disimpan. Pilih yang lain.");
+    else {
+      setEmojiError("");
+      update({ emoji });
     }
-    if (!formData.emoji.trim()) {
-      newErrors.emoji = "Emoji wajib diisi dong!";
-    } else if (formData.emoji.trim().length > 10) {
-      newErrors.emoji = "Emoji maksimal 10 karakter ya.";
-    }
-    if (!/^#[0-9a-fA-F]{6}$/.test(formData.color)) {
-      newErrors.color = "Warna harus format hex seperti #FF3B30.";
-    }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!validate()) return;
+  const name = form.name.trim();
+  const isDuplicate = categories.some((c) => c.id !== editing?.id && c.name.toLowerCase() === name.toLowerCase());
+  const problem = !name ? "Isi namanya dulu" : isDuplicate ? "Nama ini sudah dipakai" : !form.emoji ? "Isi emojinya dulu" : "";
 
-    setIsSaving(true);
-    setErrors({});
-
+  const run = async (action) => {
+    setBusy(true);
+    setError("");
     try {
-      const payload = {
-        name: formData.name.trim(),
-        emoji: formData.emoji.trim(),
-        color: formData.color,
-      };
-
-      const res = editing
-        ? await fetch(`/api/categories/${editing.id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          })
-        : await fetch("/api/categories", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.message || "Yah, gagal menyimpan kategori.");
-      }
-
-      const saved = await res.json();
-      const updated = editing
-        ? categories.map((c) => (c.id === saved.id ? saved : c))
-        : [...categories, saved];
-
-      setCategories(updated);
-      setSuccess(editing ? "Kategori berhasil diperbarui! ✏️" : "Kategori baru berhasil dibuat! 🎉");
-      setIsModalOpen(false);
+      await action();
+      setOpen(false);
       router.refresh();
     } catch (err) {
-      setErrors((prev) => ({ ...prev, general: err.message }));
+      setError(err.message);
     } finally {
-      setIsSaving(false);
+      setBusy(false);
     }
   };
 
-  const handleDelete = async (cat) => {
-    const ok = window.confirm(
-      `Hapus kategori "${capitalize(cat.name)}"? Transaksi lama tetap tersimpan.`
-    );
-    if (!ok) return;
-
-    try {
-      const res = await fetch(`/api/categories/${cat.id}`, {
-        method: "DELETE",
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.message || "Gagal menghapus kategori.");
-      }
-
-      setCategories(categories.filter((c) => c.id !== cat.id));
-      setSuccess("Kategori berhasil dihapus. 🗑️");
-      router.refresh();
-    } catch (err) {
-      alert(err.message);
-    }
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (problem) return;
+    run(async () => {
+      // Nama yang tidak diubah dikirim apa adanya, supaya huruf besar/kecilnya tetap cocok dengan transaksi lama
+      const unchanged = editing && name === capitalize(editing.name);
+      const payload = { name: unchanged ? editing.name : name, emoji: form.emoji, color: form.color };
+      const saved = editing
+        ? await request(`/api/categories/${editing.id}`, "PUT", payload)
+        : await request("/api/categories", "POST", payload);
+      setCategories((list) => (editing ? list.map((c) => (c.id === saved.id ? saved : c)) : [...list, saved]));
+    });
   };
 
-  const iconButtonClass =
-    "flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors active:scale-90";
+  const handleDelete = () =>
+    run(async () => {
+      await request(`/api/categories/${editing.id}`, "DELETE");
+      setCategories((list) => list.filter((c) => c.id !== editing.id));
+    });
+
+  const isPreset = COLORS.some(([hex]) => hex === form.color);
 
   return (
-    <AppShell title="Kategori">
-      <p className="text-xs leading-4 font-medium text-ink">Atur kategori pengeluaran kamu sendiri</p>
+    <AppShell
+      title="Kategori"
+      action={
+        <button
+          type="button"
+          onClick={() => openForm(null)}
+          className="flex h-11 flex-none items-center gap-1.5 rounded-full bg-soft pr-[18px] pl-[13px] text-[15px] font-bold text-primary"
+        >
+          <PlusIcon />
+          Tambah
+        </button>
+      }
+    >
+      <p className="mt-2 mb-3 text-sm leading-5 text-muted">
+        {categories.length ? "Ketuk kategori untuk mengubahnya." : "Belum ada kategori. Ketuk Tambah untuk membuat yang pertama."}
+      </p>
 
-      <Button onClick={openCreate} className="mt-4">
-        <IoAdd size={20} />
-        Tambah kategori
-      </Button>
-
-      <Alert tone="success" className="mt-4">{success}</Alert>
-
-      {categories.length === 0 ? (
-        <div className="mt-6 rounded-sheet bg-primary-4 py-14 text-center">
-          <IoPricetagsOutline className="mx-auto mb-3 text-primary-3" size={32} />
-          <p className="text-sm font-medium text-subtle">Belum ada kategori nih. Yuk buat satu!</p>
-        </div>
-      ) : (
-        <ul className="mt-4">
-          {categories.map((cat) => (
-            <li key={cat.id} className="flex items-center gap-4 border-b border-line py-3">
-              <span
-                className="flex h-10 w-10 flex-none items-center justify-center rounded-[10px] text-lg leading-none"
-                style={{ backgroundColor: `${cat.color}26` }}
-              >
-                {cat.emoji}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-base leading-6 font-medium text-ink">{capitalize(cat.name)}</p>
-                <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold text-subtle uppercase">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: cat.color }} />
-                  {cat.color}
-                </p>
-              </div>
-              <div className="flex flex-none items-center">
-                <button
-                  onClick={() => openEdit(cat)}
-                  className={`${iconButtonClass} hover:bg-primary-4 hover:text-primary`}
-                  aria-label={`Edit ${cat.name}`}
-                >
-                  <IoCreateOutline size={20} />
+      {categories.length > 0 && (
+        <ul className="overflow-hidden rounded-[20px] bg-card px-3.5 py-1">
+          {categories.map((c, i) => {
+            const used = usage[c.name];
+            return (
+              <li key={c.id} className={i ? "border-t border-line" : ""}>
+                <button type="button" onClick={() => openForm(c)} className="flex h-16 w-full items-center gap-3.5 text-left -outline-offset-2">
+                  <CategoryBadge emoji={c.emoji} color={c.color} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] leading-5 font-semibold">{capitalize(c.name)}</span>
+                    <span className="block text-[13px] leading-[18px] text-muted">
+                      {used ? `${used.count} transaksi bulan ini` : "Belum dipakai bulan ini"}
+                    </span>
+                  </span>
+                  <span className="text-[15px] font-bold">{rupiah(used?.total)}</span>
+                  <ChevronRightIcon className="flex-none text-muted" />
                 </button>
-                <button
-                  onClick={() => handleDelete(cat)}
-                  className={`${iconButtonClass} hover:bg-danger/10 hover:text-danger`}
-                  aria-label={`Hapus ${cat.name}`}
-                >
-                  <IoTrashOutline size={20} />
-                </button>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
 
       <BottomSheet
-        open={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title={editing ? "Edit kategori" : "Kategori baru"}
+        open={open}
+        onClose={() => !busy && setOpen(false)}
+        title={editing ? "Ubah kategori" : "Kategori baru"}
+        leading={<CategoryBadge emoji={form.emoji || "🏷️"} color={form.color} size="lg" />}
       >
-        <form onSubmit={handleSubmit} className="space-y-5 pb-2">
-          <Alert tone="error">{errors.general}</Alert>
+        <form onSubmit={handleSubmit}>
+          <div className="mt-[18px] grid grid-cols-[76px_minmax(0,1fr)] gap-x-2.5 gap-y-1.5">
+            <label htmlFor="emoji" className={labelClass}>Emoji</label>
+            <label htmlFor="nama" className={labelClass}>Nama</label>
+            <input
+              id="emoji"
+              type="text"
+              autoComplete="off"
+              aria-describedby="emoji-info"
+              placeholder="Isi"
+              value={form.emoji}
+              onChange={(e) => handleEmoji(e.target.value)}
+              className={`${inputClass(false)} px-0! text-center ${form.emoji ? "text-2xl!" : ""}`}
+            />
+            <input
+              id="nama"
+              type="text"
+              maxLength={100}
+              placeholder="Misalnya jajan anak"
+              value={form.name}
+              onChange={(e) => update({ name: e.target.value })}
+              className={inputClass(false)}
+            />
+          </div>
+          <p id="emoji-info" aria-live="polite" className={`mt-2 text-[13px] leading-[18px] ${emojiError ? "text-danger" : "text-muted"}`}>
+            {emojiError || EMOJI_HELP}
+          </p>
 
-          <div className="flex items-center gap-4 rounded-field bg-primary-4 p-3">
+          <p className={`mt-3.5 ${labelClass}`}>Warna</p>
+          <div role="group" aria-label="Warna" className="-mx-1 mt-0.5 grid grid-cols-8">
+            {COLORS.map(([hex, label]) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => update({ color: hex })}
+                aria-label={label}
+                aria-pressed={hex === form.color}
+                className="flex h-11 items-center justify-center"
+              >
+                <span className={`h-7 w-7 rounded-full ${hex === form.color ? SELECTED_RING : ""}`} style={{ backgroundColor: hex }} />
+              </button>
+            ))}
+          </div>
+          <div className="mt-1.5 flex items-center gap-3">
             <span
-              className="flex h-12 w-12 flex-none items-center justify-center rounded-[10px] bg-surface text-2xl leading-none"
-              style={{ backgroundColor: `${formData.color}26` }}
-            >
-              {formData.emoji || "🏷️"}
-            </span>
-            <p className="truncate text-base font-medium text-ink">
-              {formData.name ? capitalize(formData.name) : "Pratinjau kategori"}
-            </p>
+              aria-hidden="true"
+              className={`ml-1 h-7 w-7 flex-none rounded-full ${isPreset ? "" : SELECTED_RING}`}
+              style={{ backgroundColor: form.color }}
+            />
+            <input
+              type="range"
+              min="0"
+              max="359"
+              aria-label="Geser untuk warna lain"
+              value={hexToHue(form.color)}
+              onChange={(e) => update({ color: hueToHex(Number(e.target.value)) })}
+              className="hue-slider h-11 min-w-0 flex-1"
+              style={{ "--hue-track": HUE_TRACK }}
+            />
           </div>
 
-          <Field
-            label="Nama kategori"
-            id="name"
-            name="name"
-            value={formData.name}
-            onChange={handleChange}
-            type="text"
-            placeholder="Misal: Makan siang, Jajan anak..."
-            error={errors.name}
-          />
+          <Alert className="mt-3.5">{error}</Alert>
 
-          <Field
-            label="Emoji"
-            id="emoji"
-            name="emoji"
-            value={formData.emoji}
-            onChange={handleChange}
-            type="text"
-            autoComplete="off"
-            placeholder="Contoh: 🍜 (dari keyboard emoji kamu)"
-            error={errors.emoji}
-          />
-
-          <div>
-            <Label htmlFor="color-text">Warna</Label>
-            <div className="mb-3 flex flex-wrap gap-2.5">
-              {COLOR_PRESETS.map((color) => {
-                const isSelected = formData.color.toLowerCase() === color.toLowerCase();
-                return (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => handleChange({ target: { name: "color", value: color } })}
-                    className={`flex h-8 w-8 items-center justify-center rounded-full text-white transition-transform active:scale-90 ${
-                      isSelected ? "ring-2 ring-offset-2" : ""
-                    }`}
-                    style={{ backgroundColor: color, "--tw-ring-color": color }}
-                    aria-label={`Pilih warna ${color}`}
-                    aria-pressed={isSelected}
-                  >
-                    {isSelected && <IoCheckmark size={16} />}
-                  </button>
-                );
-              })}
+          {confirming ? (
+            <div className="mt-3.5 rounded-[18px] bg-danger-soft px-4 pt-3.5 pb-4">
+              <p className="text-[15px] leading-5 font-bold">Hapus kategori {capitalize(editing?.name)}?</p>
+              <p className="mt-0.5 text-[13px] leading-[18px]">Transaksi lama tetap tersimpan.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Button variant="card" onClick={() => setConfirming(false)} disabled={busy}>Batal</Button>
+                <Button variant="danger" onClick={handleDelete} loading={busy} loadingText="Menghapus...">Hapus kategori</Button>
+              </div>
             </div>
-            <div className="flex items-center gap-3">
-              <input
-                name="color"
-                value={formData.color}
-                onChange={handleChange}
-                type="color"
-                aria-label="Pilih warna kustom"
-                className="h-11 w-11 flex-none cursor-pointer rounded-field border border-field bg-transparent p-1"
-              />
-              <input
-                id="color-text"
-                name="color"
-                value={formData.color}
-                onChange={handleChange}
-                type="text"
-                placeholder="#FF3B30"
-                className={`${inputClass(errors.color)} uppercase`}
-              />
+          ) : (
+            <div className="mt-4 flex flex-col gap-1">
+              <Button type="submit" disabled={Boolean(problem)} loading={busy} loadingText="Menyimpan...">
+                {problem || (editing ? "Simpan perubahan" : "Tambah kategori")}
+              </Button>
+              {editing && (
+                <button type="button" onClick={() => setConfirming(true)} disabled={busy} className="h-[46px] text-[15px] font-semibold text-danger">
+                  Hapus kategori
+                </button>
+              )}
             </div>
-            <FieldError>{errors.color}</FieldError>
-          </div>
-
-          <Button type="submit" loading={isSaving} loadingText="Menyimpan...">
-            {editing ? "Simpan perubahan" : "Tambah kategori"}
-          </Button>
+          )}
         </form>
       </BottomSheet>
     </AppShell>
   );
-};
-
-export default ManageCategoriesClient;
+}

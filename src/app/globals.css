@@ -3,105 +3,162 @@
 /* Mode gelap dipicu class .dark di <html> (diatur ThemeToggle) */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens — referensi Figma "iBank / FinPay" */
-@theme {
-  --font-sans: var(--font-poppins);
+/* inline: variabel font dipasang next/font di <body>, jadi harus dibaca di sana, bukan di :root */
+@theme inline {
+  --font-sans: var(--font-figtree);
+}
 
-  --color-surface: #ffffff;
-  --color-card: #ffffff;
-  --color-header: #3629b7;
-  --color-success-ink: #178a72;
+/* Design tokens — desain "Hijau". Nilai mode gelap ada di blok .dark di bawah.
+   static: warna yang hanya dipanggil lewat var() (mis. grafik) tetap ikut ditulis. */
+@theme static {
+  --color-page: #f7f5ef;
+  --color-card: #fdfcf9;
+  --color-sheet: #f7f5ef;
+  --color-soft: #e6ebdd;
+  --color-soft-strong: #dce8d2;
+  --color-chip: #eeebe2;
+  --color-disabled: #e3e1d7;
 
-  --color-primary: #3629b7;
-  --color-primary-2: #5655b9;
-  --color-primary-3: #a8a3d7;
-  --color-primary-4: #f2f1f9;
+  --color-ink: #17211c;
+  --color-muted: #5f6963;
+  --color-faint: #7e8781;
+  --color-line: #efece4;
+  --color-axis: #cfcbbf;
+  --color-field: #a9afa6;
 
-  --color-ink: #343434;
-  --color-muted: #898989;
-  --color-subtle: #979797;
-  --color-placeholder: #cacaca;
-  --color-line: #e0e0e0;
-  --color-field: #cbcbcb;
+  --color-primary: #143c2d;
+  --color-on-primary: #ffffff;
+  --color-gold: #f2c14e;
+  --color-on-gold: #143c2d;
 
-  --color-danger: #ff4267;
-  --color-info: #0890fe;
-  --color-warning: #ffaf2a;
-  --color-success: #52d5ba;
-  --color-orange: #fb6b18;
+  --color-danger: #b3351f;
+  --color-danger-fill: #b3351f;
+  --color-danger-soft: #fbe9e4;
 
-  --shadow-card: 0 5px 30px 0 var(--shadow-card-color);
-  --shadow-soft: 0 4px 30px 0 var(--shadow-soft-color);
-  --shadow-tab: 0 -5px 30px 0 var(--shadow-soft-color);
+  --color-hero-from: #1d4f3c;
+  --color-hero-to: #0f3124;
+  --color-hero-soft: #cfe3c0;
+  --color-hero-pill: #356350;
+  --color-welcome-from: #1d4f3c;
+  --color-welcome-to: #0f3124;
+  --color-welcome-card: #fdfcf9;
 
-  --radius-field: 15px;
-  --radius-sheet: 30px;
+  --color-nav: #143c2d;
+  --color-nav-muted: #c3d3c8;
+
+  --color-toast: #17211c;
+  --color-on-toast: #ffffff;
+  --color-toast-action: #cfe3c0;
+
+  --color-bar: #a9bdad;
+  --color-chart-1: #006b45;
+  --color-chart-2: #73c17e;
+  --color-chart-3: #007fa3;
+  --color-chart-4: #d0a437;
+  --color-chart-5: #4f7a2a;
+  --color-chart-6: #a7b0a9;
 }
 
 /* Variabel runtime (mode terang) + safe area iOS PWA.
    Harus berada sebelum blok .dark supaya override mode gelap menang. */
 :root {
-  --shadow-card-color: rgba(0, 0, 0, 0.05);
-  --shadow-soft-color: rgba(54, 41, 183, 0.07);
-
-  --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-border: rgba(255, 255, 255, 0.85);
-  --glass-shadow: 0 8px 32px rgba(54, 41, 183, 0.16), 0 1px 3px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --glass-active-bg: rgba(255, 255, 255, 0.75);
-  --glass-active-border: rgba(255, 255, 255, 0.95);
-  --glass-active-shadow: 0 2px 10px rgba(54, 41, 183, 0.14), inset 0 1px 0 #fff;
+  /* Kepekatan latar bulat di belakang emoji kategori */
+  --tint: 14%;
 
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
-  --sal: env(safe-area-inset-left, 0px);
-  --sar: env(safe-area-inset-right, 0px);
 }
 
 /* Override token untuk mode gelap — utilitas Tailwind membaca variabel ini,
    jadi komponen otomatis ikut berganti warna. */
 .dark {
   color-scheme: dark;
+  --tint: 28%;
 
-  --color-surface: #16152a;
-  --color-card: #201e38;
-  --color-header: #1e1671;
-  --color-success-ink: #52d5ba;
+  --color-page: #101814;
+  --color-card: #1c2822;
+  --color-sheet: #141e19;
+  --color-soft: #2a3b32;
+  --color-soft-strong: #2e4d3d;
+  --color-chip: #1c2822;
+  --color-disabled: #2a3630;
 
-  --color-primary: #7468f0;
-  --color-primary-2: #8b88e0;
-  --color-primary-3: #4b4690;
-  --color-primary-4: #23213a;
+  --color-ink: #edf2ec;
+  --color-muted: #a3b3a9;
+  --color-faint: #75857b;
+  --color-line: #2c3a33;
+  --color-axis: #42524a;
+  --color-field: #6f8278;
 
-  --color-ink: #ececf3;
-  --color-muted: #9a9aab;
-  --color-subtle: #8e8ea3;
-  --color-placeholder: #5c5b72;
-  --color-line: #2c2b42;
-  --color-field: #3a3954;
+  --color-primary: #b5dba6;
+  --color-on-primary: #0f2219;
 
-  --shadow-card-color: rgba(0, 0, 0, 0.35);
-  --shadow-soft-color: rgba(0, 0, 0, 0.4);
+  --color-danger: #ff9d8a;
+  --color-danger-fill: #c4432c;
+  --color-danger-soft: #3b231d;
 
-  --glass-bg: rgba(32, 30, 58, 0.78);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  --glass-active-bg: rgba(255, 255, 255, 0.12);
-  --glass-active-border: rgba(255, 255, 255, 0.18);
-  --glass-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --color-hero-from: #235a46;
+  --color-hero-to: #143a2b;
+  --color-welcome-from: #163f30;
+  --color-welcome-to: #0a1a13;
+  --color-welcome-card: #25503f;
+
+  --color-nav: #1f4c3a;
+
+  --color-toast: #e4ece0;
+  --color-on-toast: #17211c;
+  --color-toast-action: #143c2d;
+
+  --color-bar: #456153;
+  --color-chart-1: #0c8055;
+  --color-chart-2: #6baf62;
+  --color-chart-3: #2389b0;
+  --color-chart-4: #bf9530;
+  --color-chart-5: #4f7f3a;
+  --color-chart-6: #75847b;
 }
 
-/* Glassmorphism untuk tab bar mengambang (blur via utilitas backdrop-blur-xl) */
-@utility glass {
-  background-color: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
+@utility hero {
+  background-image: linear-gradient(150deg, var(--color-hero-from), var(--color-hero-to));
 }
 
-@utility glass-active {
-  background-color: var(--glass-active-bg);
-  border: 1px solid var(--glass-active-border);
-  box-shadow: var(--glass-active-shadow);
+@utility welcome {
+  background-image: linear-gradient(160deg, var(--color-welcome-from), var(--color-welcome-to));
+}
+
+/* Penggeser warna di form kategori */
+@utility hue-slider {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  &::-webkit-slider-runnable-track {
+    height: 14px;
+    border-radius: 7px;
+    background: var(--hue-track);
+  }
+  &::-moz-range-track {
+    height: 14px;
+    border-radius: 7px;
+    background: var(--hue-track);
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    margin-top: -7px;
+    border: 3px solid #143c2d;
+    border-radius: 14px;
+    background: #fff;
+  }
+  &::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    border: 3px solid #143c2d;
+    border-radius: 14px;
+    background: #fff;
+  }
 }
 
 @utility no-scrollbar {
@@ -141,30 +198,20 @@ html, body {
   overscroll-behavior: none;
 }
 
-/* iOS Safari: fix input[type="date"] stretching & posisi teks.
-   Safari menggambar nilai tanggal dengan kotak internal sendiri, jadi teks tidak
-   otomatis sejajar tengah secara vertikal. line-height = tinggi field (44px) - border (2px). */
-input[type="date"] {
-  -webkit-appearance: none;
-  appearance: none;
-  box-sizing: border-box;
+button:not(:disabled) {
   cursor: pointer;
-  line-height: 42px;
-  padding-top: 0;
-  padding-bottom: 0;
 }
 
-/* iOS Safari: rata kiri seperti field lain, tanpa margin bawaan */
-input[type="date"]::-webkit-date-and-time-value {
-  text-align: left;
-  padding: 0;
-  margin: 0;
-  min-height: 42px;
-  line-height: 42px;
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
-/* Chrome/Android: buang padding bawaan teks tanggal */
-input[type="date"]::-webkit-datetime-edit,
-input[type="date"]::-webkit-datetime-edit-fields-wrapper {
-  padding: 0;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

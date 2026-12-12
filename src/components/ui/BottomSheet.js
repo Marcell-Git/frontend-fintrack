@@ -1,60 +1,69 @@
 "use client";
 
-import { useEffect } from "react";
-import { IoCloseOutline } from "react-icons/io5";
+import { useEffect, useRef } from "react";
+import { CloseIcon } from "./icons";
 
-export default function BottomSheet({ open, onClose, title, children }) {
-  // Kunci scroll body saat sheet terbuka (perbaikan iOS PWA)
+export default function BottomSheet({ open, onClose, title, leading, children }) {
+  const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  // Kunci scroll body saat sheet terbuka (perbaikan iOS PWA), lalu kembalikan posisinya
   useEffect(() => {
     if (!open) return;
     const { style } = document.body;
-    style.overflow = "hidden";
-    style.position = "fixed";
-    style.width = "100%";
+    const scrollY = window.scrollY;
+    const opener = document.activeElement;
+    const onKeyDown = (e) => e.key === "Escape" && onCloseRef.current();
+
+    Object.assign(style, { overflow: "hidden", position: "fixed", width: "100%", top: `-${scrollY}px` });
+    window.addEventListener("keydown", onKeyDown);
+    panelRef.current?.focus({ preventScroll: true });
+
     return () => {
-      style.overflow = "";
-      style.position = "";
-      style.width = "";
+      Object.assign(style, { overflow: "", position: "", width: "", top: "" });
+      window.scrollTo(0, scrollY);
+      window.removeEventListener("keydown", onKeyDown);
+      opener?.focus?.({ preventScroll: true });
     };
   }, [open]);
 
   return (
     <div
-      className={`fixed inset-0 z-[60] bg-black/40 transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[60] bg-[rgba(15,30,22,.55)] transition-opacity duration-300 dark:bg-black/60 ${
         open ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
       onClick={onClose}
-      aria-hidden={!open}
+      inert={!open}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`absolute inset-x-0 bottom-0 mx-auto flex max-h-[90dvh] w-full max-w-md flex-col rounded-t-sheet bg-surface transition-transform duration-500 ease-out ${
+        tabIndex={-1}
+        className={`absolute inset-x-0 bottom-0 mx-auto max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] bg-sheet px-5 pt-[18px] outline-none transition-transform duration-350 ease-out ${
           open ? "translate-y-0" : "translate-y-full"
         }`}
+        style={{ paddingBottom: "calc(var(--sab) + 26px)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-none justify-center pt-3">
-          <div className="h-[5px] w-12 rounded-full bg-placeholder" />
-        </div>
-
-        <div className="flex flex-none items-center justify-between px-6 pt-4 pb-5">
-          <h2 className="text-xl leading-7 font-semibold text-ink">{title}</h2>
+        <div className="flex items-center gap-3.5">
+          {leading}
+          <h2 className="min-w-0 flex-1 text-[19px] leading-6 font-bold">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-4 text-primary transition-transform active:scale-90"
+            className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-card"
             aria-label="Tutup"
           >
-            <IoCloseOutline size={22} />
+            <CloseIcon />
           </button>
         </div>
-
-        <div className="flex-1 overflow-y-auto px-6" style={{ WebkitOverflowScrolling: "touch" }}>
-          {children}
-          <div style={{ paddingBottom: "calc(1.5rem + var(--sab))" }} />
-        </div>
+        {children}
       </div>
     </div>
   );

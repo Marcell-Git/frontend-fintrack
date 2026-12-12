@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { IoEyeOutline, IoEyeOffOutline } from "react-icons/io5";
+import { EyeIcon } from "./icons";
 import Field from "./Field";
 
 export default function PasswordField(props) {
@@ -15,10 +15,10 @@ export default function PasswordField(props) {
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-placeholder transition-colors hover:text-primary"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted"
           aria-label={visible ? "Sembunyikan password" : "Tampilkan password"}
         >
-          {visible ? <IoEyeOffOutline size={18} /> : <IoEyeOutline size={18} />}
+          <EyeIcon off={visible} />
         </button>
       }
     />

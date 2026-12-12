@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import Splash from "@/components/ui/Splash";
 import { supabase } from "@/lib/supabase";
 import { safeNextPath } from "@/lib/session";
 
@@ -38,21 +39,12 @@ function RestoreSession() {
     })();
   }, [searchParams]);
 
-  return <Splash />;
-}
-
-function Splash() {
-  return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-header text-white">
-      <div className="h-10 w-10 animate-spin rounded-full border-4 border-white border-t-transparent" />
-      <p className="text-sm font-medium text-white/80">Memulihkan sesi...</p>
-    </div>
-  );
+  return <Splash>Memulihkan sesi...</Splash>;
 }
 
 export default function RestorePage() {
   return (
-    <Suspense fallback={<Splash />}>
+    <Suspense fallback={<Splash>Memulihkan sesi...</Splash>}>
       <RestoreSession />
     </Suspense>
   );
