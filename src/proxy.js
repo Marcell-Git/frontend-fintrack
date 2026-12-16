@@ -6,7 +6,8 @@ import {
   isTokenFresh,
 } from "@/lib/session";
 
-const PUBLIC_PAGES = ["/login", "/auth/callback"];
+// /oauth/consent memeriksa login sendiri (sesi Supabase di browser) dan mengarahkan ke /login bila perlu
+const PUBLIC_PAGES = ["/login", "/auth/callback", "/oauth/consent"];
 const PUBLIC_API = ["/api/auth/login", "/api/auth/register", "/api/auth/logout"];
 const RESTORE_PAGE = "/auth/restore";
 // Request latar belakang yang tidak dihitung sebagai aktivitas user

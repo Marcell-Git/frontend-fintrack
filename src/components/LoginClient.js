@@ -9,6 +9,7 @@ import PasswordField from "@/components/ui/PasswordField";
 import { GoogleIcon } from "@/components/ui/icons";
 import { EMAIL_LOGIN_ENABLED, signInWithGoogle, startSession } from "@/lib/auth";
 import { rupiah } from "@/lib/format";
+import { takeReturnTo } from "@/lib/returnTo";
 import { supabase } from "@/lib/supabase";
 
 const EXAMPLES = [
@@ -133,7 +134,7 @@ function EmailSheet({ open, onClose }) {
       }
       await startSession(data.session.access_token);
       // Navigasi penuh: kalau halaman tujuan gagal, form tidak tertinggal dalam keadaan memuat
-      window.location.replace("/");
+      window.location.replace(takeReturnTo());
     } catch (err) {
       setError(err.message);
       setLoading(false);

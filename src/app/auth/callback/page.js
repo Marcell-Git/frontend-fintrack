@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Splash from "@/components/ui/Splash";
 import { endSession, startSession } from "@/lib/auth";
+import { takeReturnTo } from "@/lib/returnTo";
 import { supabase } from "@/lib/supabase";
 
 // Google mengembalikan user ke sini. Supabase menukar kode di URL dengan sesi secara otomatis;
@@ -15,7 +16,8 @@ export default function AuthCallbackPage() {
         const { data } = await supabase.auth.getSession();
         if (!data.session) throw new Error();
         await startSession(data.session.access_token);
-        window.location.replace("/");
+        // Kembali ke halaman yang meminta login (mis. halaman izin OAuth), default beranda
+        window.location.replace(takeReturnTo());
       } catch {
         await endSession("local");
         window.location.replace(canceled ? "/login" : "/login?gagal=1");
