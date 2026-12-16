@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Alert from "@/components/ui/Alert";
 import AppShell from "@/components/ui/AppShell";
 import BottomSheet from "@/components/ui/BottomSheet";
+import ClaudeConnect from "@/components/ClaudeConnect";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import { ChevronRightIcon, GoogleIcon } from "@/components/ui/icons";
@@ -20,7 +21,7 @@ const THEMES = [
   ["Ikuti HP", null],
 ];
 
-export default function ProfilClient({ user }) {
+export default function ProfilClient({ user, mcpUrl }) {
   const router = useRouter();
   const theme = useStored(THEME_STORAGE_KEY);
   const [username, setUsername] = useState(user.username || "");
@@ -129,6 +130,8 @@ export default function ProfilClient({ user }) {
           </button>
         ))}
       </div>
+
+      <ClaudeConnect mcpUrl={mcpUrl} />
 
       <button
         type="button"
