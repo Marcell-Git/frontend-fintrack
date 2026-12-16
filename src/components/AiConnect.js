@@ -6,11 +6,39 @@ import BottomSheet from "@/components/ui/BottomSheet";
 import Button from "@/components/ui/Button";
 import { supabase } from "@/lib/supabase";
 
-const STEPS = [
-  "Buka Claude (claude.ai atau aplikasi Claude), lalu masuk ke Settings → Connectors.",
-  "Pilih Add custom connector. Isi nama FinTrack, tempel alamat yang sudah kamu salin, lalu simpan.",
-  "Tekan Connect. Kamu dibawa ke FinTrack: masuk dengan akun yang sama seperti di sini.",
-  "Periksa akunnya, lalu tekan Izinkan. Selesai, kembali ke Claude.",
+// Langkah per aplikasi. Claude dan ChatGPT sudah dites; "Lainnya" untuk aplikasi AI lain yang mendukung MCP.
+const GUIDES = [
+  {
+    id: "claude",
+    label: "Claude",
+    steps: [
+      "Buka Claude (claude.ai atau aplikasi Claude), lalu masuk ke Settings → Connectors.",
+      "Pilih Add custom connector. Isi nama FinTrack, tempel alamat yang sudah kamu salin, lalu simpan.",
+      "Tekan Connect. Kamu dibawa ke FinTrack: masuk dengan akun yang sama seperti di sini.",
+      "Periksa akunnya, lalu tekan Izinkan. Selesai, kembali ke Claude.",
+    ],
+  },
+  {
+    id: "chatgpt",
+    label: "ChatGPT",
+    steps: [
+      "Buka chatgpt.com di browser, lalu masuk ke menu Plugins (chatgpt.com/plugins).",
+      "Tekan tombol +, pilih Add custom MCP server. Isi nama FinTrack dan tempel alamat yang sudah kamu salin di Server URL.",
+      "Pilih OAuth sebagai cara masuk, setujui peringatannya, pilih Create as a plugin, lalu pasang (install) plugin-nya.",
+      "Kamu dibawa ke FinTrack: masuk dengan akun yang sama seperti di sini, periksa akunnya, lalu tekan Izinkan.",
+    ],
+    note: "Menu ini mungkin hanya ada di paket ChatGPT tertentu. ChatGPT akan meminta persetujuanmu dulu setiap kali mau mencatat.",
+  },
+  {
+    id: "lainnya",
+    label: "Lainnya",
+    steps: [
+      "Cari menu untuk menambah server MCP di aplikasi AI-mu (kadang disebut connector, plugin, atau integrasi).",
+      "Tempel alamat yang sudah kamu salin. Kalau diminta memilih cara masuk, pilih OAuth.",
+      "Kamu dibawa ke FinTrack: masuk dengan akunmu, periksa akunnya, lalu tekan Izinkan.",
+    ],
+    note: "Aplikasinya harus mendukung server MCP jarak jauh (remote) dengan login OAuth.",
+  },
 ];
 
 const EXAMPLES = ["Pengeluaranku bulan ini berapa?", "Bandingkan dengan bulan lalu", "Catat makan siang 25 ribu"];
@@ -20,11 +48,12 @@ const fetchGrants = () => supabase.auth.oauth.listGrants().catch((error) => ({ e
 const formatDate = (iso) =>
   new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }).format(new Date(iso));
 
-// Panduan menyambungkan FinTrack ke Claude (connector MCP) + daftar aplikasi yang sudah diberi izin.
+// Panduan menyambungkan FinTrack ke asisten AI (server MCP) + daftar aplikasi yang sudah diberi izin.
 // Izin disimpan Supabase OAuth Server; daftar dan pencabutannya lewat supabase.auth.oauth.
-export default function ClaudeConnect({ mcpUrl }) {
+export default function AiConnect({ mcpUrl }) {
   const [copied, setCopied] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [guideId, setGuideId] = useState(GUIDES[0].id);
   const [grants, setGrants] = useState(null); // null = memuat
   const [loadError, setLoadError] = useState("");
   const [toRevoke, setToRevoke] = useState(null);
@@ -77,12 +106,15 @@ export default function ClaudeConnect({ mcpUrl }) {
     fetchGrants().then(applyGrants);
   };
 
+  const guide = GUIDES.find((g) => g.id === guideId) || GUIDES[0];
+
   return (
     <>
-      <h2 className="mt-[22px] mb-2.5 text-[17px] leading-[22px] font-bold">Hubungkan ke Claude</h2>
+      <h2 className="mt-[22px] mb-2.5 text-[17px] leading-[22px] font-bold">Hubungkan ke asisten AI</h2>
       <div className="rounded-[20px] bg-card px-4 py-4">
         <p className="text-sm leading-5 text-muted">
-          Tanya atau catat pengeluaran lewat Claude, misalnya “Pengeluaranku bulan ini berapa?”. Tempel alamat ini di Claude:
+          Tanya atau catat pengeluaran lewat asisten AI seperti Claude atau ChatGPT, misalnya “Pengeluaranku bulan ini
+          berapa?”. Tempel alamat ini di aplikasinya:
         </p>
         <div className="mt-3 flex items-center gap-2 rounded-2xl bg-soft py-1.5 pr-1.5 pl-3.5">
           <span id="mcp-url" className="min-w-0 flex-1 font-mono text-[13px] leading-[18px] break-all select-all">
@@ -135,8 +167,22 @@ export default function ClaudeConnect({ mcpUrl }) {
       </div>
 
       <BottomSheet open={guideOpen} onClose={() => setGuideOpen(false)} title="Cara menghubungkan">
-        <ol className="mt-2 space-y-3">
-          {STEPS.map((step, i) => (
+        <div role="tablist" aria-label="Aplikasi" className="mt-2 grid grid-cols-3 rounded-full bg-soft text-sm font-semibold">
+          {GUIDES.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              role="tab"
+              aria-selected={guideId === g.id}
+              onClick={() => setGuideId(g.id)}
+              className={`h-10 rounded-full ${guideId === g.id ? "bg-primary text-on-primary" : ""}`}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        <ol className="mt-4 space-y-3">
+          {guide.steps.map((step, i) => (
             <li key={step} className="flex gap-3 text-[15px] leading-[21px]">
               <span
                 aria-hidden="true"
@@ -148,6 +194,7 @@ export default function ClaudeConnect({ mcpUrl }) {
             </li>
           ))}
         </ol>
+        {guide.note && <p className="mt-3 rounded-2xl bg-soft px-3.5 py-2.5 text-sm leading-5">{guide.note}</p>}
         <p className="mt-5 text-sm font-semibold">Setelah terhubung, coba tanya:</p>
         <ul className="mt-2 flex flex-wrap gap-2">
           {EXAMPLES.map((text) => (
@@ -157,8 +204,8 @@ export default function ClaudeConnect({ mcpUrl }) {
           ))}
         </ul>
         <p className="mt-4 text-sm leading-5 text-muted">
-          Claude bisa melihat dan mencatat pengeluaran, tapi tidak bisa mengubah atau menghapusnya. Sambungan bisa diputus kapan
-          saja dari halaman ini.
+          Asisten AI bisa melihat dan mencatat pengeluaran, tapi tidak bisa mengubah atau menghapusnya. Sambungan bisa diputus
+          kapan saja dari halaman ini.
         </p>
         <Button variant="card" onClick={() => setGuideOpen(false)} className="mt-[18px]">
           Tutup

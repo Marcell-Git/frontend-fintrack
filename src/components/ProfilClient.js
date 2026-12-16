@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Alert from "@/components/ui/Alert";
 import AppShell from "@/components/ui/AppShell";
 import BottomSheet from "@/components/ui/BottomSheet";
-import ClaudeConnect from "@/components/ClaudeConnect";
+import AiConnect from "@/components/AiConnect";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import { ChevronRightIcon, GoogleIcon } from "@/components/ui/icons";
@@ -131,7 +131,7 @@ export default function ProfilClient({ user, mcpUrl }) {
         ))}
       </div>
 
-      <ClaudeConnect mcpUrl={mcpUrl} />
+      <AiConnect mcpUrl={mcpUrl} />
 
       <button
         type="button"
